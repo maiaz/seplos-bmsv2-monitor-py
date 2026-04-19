@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BMS Settings</title>
+<style>
+/* ── reset & base ─────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: #0f0f0f;
+  color: #c8c8c8;
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 13px;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#app {
+  width: 80%;
+  max-width: 1100px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0 10px;
+  overflow: hidden;
+}
+
+/* ── scrollbar ────────────────────────────────────────────────────────────── */
+.scrollable::-webkit-scrollbar          { width: 4px; height: 4px; }
+.scrollable::-webkit-scrollbar-track   { background: transparent; }
+.scrollable::-webkit-scrollbar-thumb   { background: #2a2a2a; border-radius: 2px; }
+.scrollable                            { scrollbar-width: thin; scrollbar-color: #2a2a2a transparent; }
+
+/* ── panel ────────────────────────────────────────────────────────────────── */
+.panel {
+  background: #141414;
+  border: 1px solid #242424;
+  border-radius: 6px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.panel-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: #484848;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #1e1e1e;
+  flex-shrink: 0;
+}
+
+/* ── header ───────────────────────────────────────────────────────────────── */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+#header h1 {
+  font-size: 14px;
+  font-weight: normal;
+  color: #808080;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+#header a {
+  color: #484848;
+  text-decoration: none;
+  font-size: 11px;
+  letter-spacing: .06em;
+}
+#header a:hover { color: #808080; }
+
+/* ── toolbar ──────────────────────────────────────────────────────────────── */
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  background: #141414;
+  border: 1px solid #242424;
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+#toolbar .sep { color: #2a2a2a; }
+#toolbar .spacer { flex: 1; }
+#source-badge {
+  font-size: 10px;
+  color: #484848;
+  letter-spacing: .08em;
+}
+#model-badge {
+  font-size: 10px;
+  color: #3a5a3a;
+  letter-spacing: .06em;
+  padding: 2px 6px;
+  border: 1px solid #2a3a2a;
+  border-radius: 3px;
+}
+#dirty-count {
+  font-size: 10px;
+  color: #6a5a2a;
+  letter-spacing: .06em;
+}
+#busy-indicator {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #2a2a2a;
+  flex-shrink: 0;
+}
+#busy-indicator.busy { background: #c8a020; animation: pulse 0.6s ease infinite alternate; }
+#busy-indicator.ok   { background: #3a7a3a; }
+#busy-indicator.err  { background: #7a3a3a; }
+@keyframes pulse { to { opacity: 0.4; } }
+
+/* ── buttons ──────────────────────────────────────────────────────────────── */
+button {
+  background: #1e1e1e;
+  border: 1px solid #303030;
+  color: #909090;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: .04em;
+}
+button:hover { border-color: #484848; color: #c8c8c8; }
+button:active { background: #282828; }
+button.btn-danger {
+  border-color: #5a2a2a;
+  color: #c07070;
+}
+button.btn-danger:hover { border-color: #8a3a3a; color: #e08080; }
+button.btn-row {
+  padding: 2px 8px;
+  font-size: 11px;
+  color: #606060;
+  border-color: #2a2a2a;
+}
+button.btn-row:hover { color: #c8c8c8; border-color: #484848; }
+button:disabled { opacity: 0.35; cursor: default; }
+
+/* ── search ───────────────────────────────────────────────────────────────── */
+#search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+#search {
+  flex: 1;
+  background: #141414;
+  border: 1px solid #242424;
+  border-radius: 4px;
+  color: #c8c8c8;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 5px 10px;
+  outline: none;
+}
+#search:focus { border-color: #404040; }
+#search::placeholder { color: #363636; }
+#param-count { font-size: 10px; color: #484848; white-space: nowrap; }
+
+/* ── main area ────────────────────────────────────────────────────────────── */
+#main-area {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── params table ─────────────────────────────────────────────────────────── */
+#params-panel {
+  flex: 1;
+  min-width: 0;
+}
+#params-scroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+thead th {
+  position: sticky;
+  top: 0;
+  background: #141414;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: #484848;
+  padding: 0 6px 8px;
+  border-bottom: 1px solid #1e1e1e;
+  text-align: left;
+  z-index: 1;
+}
+thead th:last-child { text-align: right; }
+thead th.th-val { text-align: right; }
+
+tr.param-row { border-bottom: 1px solid #1a1a1a; }
+tr.param-row:hover td { background: #191919; }
+
+td {
+  padding: 3px 6px;
+  vertical-align: middle;
+}
+td.td-name {
+  color: #909090;
+  font-size: 12px;
+  max-width: 340px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+td.td-val {
+  text-align: right;
+  width: 100px;
+}
+td.td-unit {
+  color: #484848;
+  width: 40px;
+  font-size: 11px;
+}
+td.td-act {
+  width: 56px;
+  text-align: right;
+}
+
+/* value input */
+.val-input {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #c8c8c8;
+  font-family: inherit;
+  font-size: 12px;
+  text-align: right;
+  width: 90px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  outline: none;
+}
+.val-input:hover  { border-color: #303030; }
+.val-input:focus  { border-color: #484848; background: #1a1a1a; }
+.val-input.dirty  { border-color: #5a4a10 !important; background: #1a1800; color: #d4b840; }
+
+/* group separator row */
+tr.group-sep td {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: #303030;
+  padding: 10px 6px 3px;
+  border-bottom: 1px solid #1e1e1e;
+}
+
+/* ── inner panel search (used inside bits panel) ─────────────────────────── */
+.panel-search {
+  background: #0f0f0f;
+  border: 1px solid #242424;
+  border-radius: 4px;
+  color: #c8c8c8;
+  font-family: inherit;
+  font-size: 11px;
+  padding: 4px 8px;
+  outline: none;
+  width: 100%;
+  flex-shrink: 0;
+}
+.panel-search:focus  { border-color: #404040; }
+.panel-search::placeholder { color: #303030; }
+
+/* ── bit groups panel ─────────────────────────────────────────────────────── */
+#bits-panel {
+  width: 340px;
+  flex-shrink: 0;
+}
+#bits-scroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.bit-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.bit-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 5px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #1e1e1e;
+  gap: 8px;
+}
+.bit-group-label {
+  font-size: 10px;
+  color: #404040;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  flex: 1;
+}
+.bit-hex {
+  background: #1a1a1a;
+  border: 1px solid #2a2a2a;
+  color: #606060;
+  font-family: inherit;
+  font-size: 11px;
+  text-align: center;
+  width: 32px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  outline: none;
+}
+.bit-hex:focus { border-color: #484848; color: #c8c8c8; }
+.bit-hex.dirty { border-color: #5a4a10; background: #1a1800; color: #d4b840; }
+
+/* flag row */
+.flag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 4px;
+  border-radius: 3px;
+  cursor: pointer;
+  gap: 10px;
+  min-height: 26px;
+}
+.flag-row:hover { background: #1a1a1a; }
+.flag-name {
+  font-size: 11px;
+  color: #808080;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── toggle switch ────────────────────────────────────────────────────────── */
+.flag-toggle {
+  display: inline-flex;
+  align-items: center;
+  width: 72px;
+  height: 22px;
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+  user-select: none;
+  border: 1px solid;
+}
+/* ON: label left, blue thumb right */
+.flag-toggle.on {
+  background: #1c2e42;
+  border-color: #2a4a6e;
+  justify-content: space-between;
+}
+.flag-toggle.on .tgl-label {
+  color: #5090d0;
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: .05em;
+  padding: 0 0 0 7px;
+}
+.flag-toggle.on .tgl-thumb {
+  width: 28px;
+  height: 100%;
+  background: #3a70b8;
+  border-left: 1px solid #2a5090;
+}
+/* OFF: thumb left, label right */
+.flag-toggle.off {
+  background: #191919;
+  border-color: #252525;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+.flag-toggle.off .tgl-label {
+  color: #383838;
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: .05em;
+  padding: 0 7px 0 0;
+}
+.flag-toggle.off .tgl-thumb {
+  width: 28px;
+  height: 100%;
+  background: #262626;
+  border-right: 1px solid #2e2e2e;
+}
+
+/* ── log area ─────────────────────────────────────────────────────────────── */
+#log-panel {
+  flex-shrink: 0;
+  height: 76px;
+}
+#log-area {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.log-line {
+  font-size: 11px;
+  color: #484848;
+  white-space: pre;
+}
+.log-line.ok  { color: #3a6a3a; }
+.log-line.err { color: #6a3a3a; }
+.log-line.warn { color: #6a5a2a; }
+
+/* ── confirmation modal ───────────────────────────────────────────────────── */
+#modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+#modal.show { display: flex; }
+#modal-box {
+  background: #1a1a1a;
+  border: 1px solid #3a3a3a;
+  border-radius: 8px;
+  padding: 24px;
+  max-width: 440px;
+  width: 90%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+#modal-msg {
+  color: #c8c8c8;
+  font-size: 13px;
+  line-height: 1.6;
+}
+#modal-msg strong { color: #d4b840; }
+.modal-buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- header -->
+  <div id="header">
+    <h1>BMS Settings</h1>
+    <a href="/health.html">← Monitor</a>
+  </div>
+
+  <!-- toolbar -->
+  <div id="toolbar">
+    <button onclick="readFromBms()">Read from BMS</button>
+    <button onclick="loadFromFile()">Load from File</button>
+    <span class="sep">│</span>
+    <button onclick="confirmSaveToBms()" class="btn-danger">Save to BMS</button>
+    <button onclick="saveToFile()">Save to File</button>
+    <span class="sep">│</span>
+    <span id="source-badge">no data</span>
+    <span id="model-badge" style="display:none"></span>
+    <span class="spacer"></span>
+    <span id="dirty-count" style="display:none"></span>
+    <div id="busy-indicator" title=""></div>
+  </div>
+
+  <!-- search bar -->
+  <div id="search-bar">
+    <input id="search" type="text" placeholder="Filter parameters…" oninput="applyFilter()">
+    <span id="param-count"></span>
+  </div>
+
+  <!-- main: params table + bit groups side by side -->
+  <div id="main-area">
+
+    <!-- params panel -->
+    <div class="panel" id="params-panel">
+      <div class="panel-title">Parameters</div>
+      <div id="params-scroll" class="scrollable">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th class="th-val">Value</th>
+              <th>Unit</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="params-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- bit groups panel -->
+    <div class="panel" id="bits-panel">
+      <div class="panel-title">Protection Flags</div>
+      <input id="bits-search" class="panel-search" type="text"
+             placeholder="Filter flags…" oninput="applyBitsFilter()">
+      <div id="bits-scroll" class="scrollable"></div>
+    </div>
+
+  </div>
+
+  <!-- log -->
+  <div class="panel" id="log-panel">
+    <div id="log-area" class="scrollable"></div>
+  </div>
+
+</div>
+
+<!-- confirmation modal -->
+<div id="modal">
+  <div id="modal-box">
+    <div id="modal-msg"></div>
+    <div class="modal-buttons">
+      <button onclick="modalCancel()">Cancel</button>
+      <button class="btn-danger" onclick="modalConfirm()">Write to BMS</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ── state ─────────────────────────────────────────────────────────────────────
+let state = {
+  params:    [],      // [{name, value, unit, index}]
+  bitGroups: [],      // [int, ...]
+  modelName: '',
+  dirty: new Set(),   // param names with unsaved edits
+  dirtyBits: new Set(), // bit group indices with unsaved edits
+};
+
+// Schema loaded once from /settings/bit-params.json
+// byteGroups[byteIndex] = [{bit_index, name}, ...] sorted by bit_index
+let byteGroups = {};   // populated by fetchBitSchema()
+
+// Active filter text for the protection-flags panel
+let bitsFilter = '';
+
+// ── logging ───────────────────────────────────────────────────────────────────
+function log(msg, cls = '') {
+  const area = document.getElementById('log-area');
+  const ts = new Date().toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  const line = document.createElement('div');
+  line.className = 'log-line' + (cls ? ' ' + cls : '');
+  line.textContent = `[${ts}] ${msg}`;
+  area.appendChild(line);
+  area.scrollTop = area.scrollHeight;
+  // keep last 60 entries
+  while (area.children.length > 60) area.removeChild(area.firstChild);
+}
+
+// ── busy indicator ────────────────────────────────────────────────────────────
+function setBusy(on) {
+  const el = document.getElementById('busy-indicator');
+  if (on) { el.className = 'busy'; el.title = 'Working…'; }
+}
+function setStatus(ok, msg) {
+  const el = document.getElementById('busy-indicator');
+  el.className = ok ? 'ok' : 'err';
+  el.title = msg;
+  setTimeout(() => { if (el.className !== 'busy') el.className = ''; }, 3000);
+}
+
+// ── API helpers ───────────────────────────────────────────────────────────────
+async function apiFetch(method, url, body = null) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body !== null) opts.body = JSON.stringify(body);
+  const r = await fetch(url, opts);
+  const json = await r.json();
+  if (!r.ok) throw new Error(json.error || `HTTP ${r.status}`);
+  return json;
+}
+
+async function apiPostXml(url, xmlStr) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/xml; charset=utf-8' },
+    body: xmlStr,
+  });
+  const json = await r.json();
+  if (!r.ok) throw new Error(json.error || `HTTP ${r.status}`);
+  return json;
+}
+
+// ── load data into state & render ─────────────────────────────────────────────
+function loadData(data) {
+  state.params    = data.params;
+  state.bitGroups = data.bit_groups;
+  state.modelName = data.model_name;
+  state.dirty.clear();
+  state.dirtyBits.clear();
+
+  const src = data.source === 'bms' ? 'bms' : 'file';
+  document.getElementById('source-badge').textContent = `source: ${src}`;
+
+  const mb = document.getElementById('model-badge');
+  if (state.modelName) { mb.textContent = state.modelName; mb.style.display = ''; }
+  else { mb.style.display = 'none'; }
+
+  renderParams();
+  renderBitGroups();
+  updateDirtyCount();
+}
+
+// ── params rendering ──────────────────────────────────────────────────────────
+// Simple heuristic: group separator when unit changes or name contains key category words
+const GROUP_KEYWORDS = [
+  ['Monomer',      'Cell Voltage'],
+  ['Total',        'Pack Voltage'],
+  ['Charging',     'Charge Temp'],
+  ['Discharging',  'Discharge Temp'],
+  ['Ambient',      'Ambient Temp'],
+  ['Current',      'Current'],
+  ['SOC',          'SOC / Capacity'],
+  ['Capacity',     'Capacity'],
+  ['Cycle',        'Lifecycle'],
+  ['Equaliz',      'Equalization'],
+  ['Compensation', 'Compensation'],
+];
+
+function guessGroup(name) {
+  for (const [kw, label] of GROUP_KEYWORDS) {
+    if (name.includes(kw)) return label;
+  }
+  return 'Other';
+}
+
+function renderParams() {
+  const tbody = document.getElementById('params-body');
+  tbody.innerHTML = '';
+  const filter = document.getElementById('search').value.toLowerCase();
+
+  let lastGroup = null;
+  let shown = 0;
+
+  for (const p of state.params) {
+    if (filter && !p.name.toLowerCase().includes(filter)) continue;
+
+    const group = guessGroup(p.name);
+    if (group !== lastGroup) {
+      const sep = document.createElement('tr');
+      sep.className = 'group-sep';
+      sep.innerHTML = `<td colspan="4">${group}</td>`;
+      tbody.appendChild(sep);
+      lastGroup = group;
+    }
+
+    const tr = document.createElement('tr');
+    tr.className = 'param-row';
+    tr.dataset.name = p.name;
+
+    const inputId = `inp_${p.index}`;
+    const isDirty = state.dirty.has(p.name);
+    tr.innerHTML = `
+      <td class="td-name" title="${p.name}">${p.name}</td>
+      <td class="td-val">
+        <input id="${inputId}" class="val-input${isDirty ? ' dirty' : ''}"
+               type="number" step="${p.scale}" value="${fmtValue(p.value)}"
+               data-orig="${p.value}"
+               oninput="onParamEdit(this, '${p.name}')">
+      </td>
+      <td class="td-unit">${p.unit}</td>
+      <td class="td-act">
+        <button class="btn-row" onclick="saveSingleToBms('${p.name}')"
+                title="Write this param to BMS">Save</button>
+      </td>`;
+    tbody.appendChild(tr);
+    shown++;
+  }
+
+  const total = state.params.length;
+  document.getElementById('param-count').textContent =
+    filter ? `${shown} / ${total} params` : `${total} params`;
+}
+
+function fmtValue(v) {
+  if (v === null || v === undefined) return '';
+  // Up to 3 decimal places, trim trailing zeros
+  return parseFloat(v.toFixed(4)).toString();
+}
+
+function normalizeNum(s) { return parseFloat(String(s).replace(',', '.')); }
+
+function onParamEdit(input, name) {
+  const orig = normalizeNum(input.dataset.orig);
+  const cur  = normalizeNum(input.value);
+  const changed = isFinite(cur) && Math.abs(cur - orig) > 1e-9;
+  if (changed) {
+    state.dirty.add(name);
+    input.classList.add('dirty');
+  } else {
+    state.dirty.delete(name);
+    input.classList.remove('dirty');
+  }
+  // update state.params in-place
+  const p = state.params.find(x => x.name === name);
+  if (p && isFinite(cur)) p.value = cur;
+  updateDirtyCount();
+}
+
+function applyFilter() { renderParams(); }
+
+function applyBitsFilter() {
+  bitsFilter = document.getElementById('bits-search').value.toLowerCase();
+  renderBitGroups();
+}
+
+// ── bit schema fetch ──────────────────────────────────────────────────────────
+async function fetchBitSchema() {
+  try {
+    const data = await apiFetch('GET', '/settings/bit-params.json');
+    byteGroups = {};
+    for (const bp of data.bit_params) {
+      if (!byteGroups[bp.byte_index]) byteGroups[bp.byte_index] = [];
+      byteGroups[bp.byte_index].push(bp);
+    }
+    for (const g of Object.values(byteGroups)) {
+      g.sort((a, b) => a.bit_index - b.bit_index);
+    }
+    log('Loaded bit-flag schema: ' +
+        Object.values(byteGroups).reduce((s, g) => s + g.length, 0) + ' named flags', 'ok');
+  } catch (e) {
+    log(`Could not load bit-flag schema: ${e.message} — falling back to unnamed bits`, 'warn');
+  }
+}
+
+// ── bit groups rendering ──────────────────────────────────────────────────────
+const GROUP_TITLES = [
+  'Sensor & Switch Faults',
+  'Voltage Protection',
+  'Charge / Discharge Temperature',
+  'Ambient & Component Temperature',
+  'Current Protection',
+  'Capacity & Misc Protection',
+  'Equalization & Charging Mode',
+  'System Functions',
+];
+
+function renderBitGroups() {
+  const container = document.getElementById('bits-scroll');
+  container.innerHTML = '';
+  state.bitGroups.forEach((val, idx) => {
+    const html = buildBitGroupHTML(idx, val);
+    if (!html) return;   // entire group filtered out
+    const div = document.createElement('div');
+    div.className = 'bit-group';
+    div.id = `bg_${idx}`;
+    div.innerHTML = html;
+    container.appendChild(div);
+  });
+}
+
+function buildBitGroupHTML(idx, val) {
+  const hexStr = (val >>> 0).toString(16).toUpperCase().padStart(2, '0');
+  const isDirty = state.dirtyBits.has(idx);
+  const title = GROUP_TITLES[idx] || `Group ${idx}`;
+  const flags = byteGroups[idx] || [];
+
+  // Build a map of bit_index → name from schema
+  const nameMap = {};
+  for (const f of flags) nameMap[f.bit_index] = f.name;
+
+  let rows = '';
+  let shown = 0;
+  for (let b = 0; b < 8; b++) {
+    const on   = (val >> b) & 1;
+    const name = nameMap[b] || `Bit ${b}`;
+    if (bitsFilter && !name.toLowerCase().includes(bitsFilter)) continue;
+    shown++;
+    const dim  = !nameMap[b] ? ' style="color:#363636"' : '';
+    rows += `<div class="flag-row" onclick="toggleBit(${idx},${b})">
+      <span class="flag-name"${dim} title="${name}">${name}</span>
+      <span class="flag-toggle ${on ? 'on' : 'off'}">
+        <span class="tgl-label">${on ? 'ON' : 'OFF'}</span>
+        <span class="tgl-thumb"></span>
+      </span>
+    </div>`;
+  }
+
+  if (shown === 0) return '';   // whole group hidden by filter
+
+  return `
+    <div class="bit-group-header">
+      <span class="bit-group-label">${title}</span>
+      <input class="bit-hex${isDirty ? ' dirty' : ''}" id="bh_${idx}"
+             maxlength="2" value="${hexStr}" title="Byte ${idx} hex value"
+             oninput="onBitHexEdit(this,${idx})" onclick="event.stopPropagation()">
+    </div>
+    ${rows}`;
+}
+
+function refreshBitGroup(idx) {
+  const div = document.getElementById(`bg_${idx}`);
+  if (div) div.innerHTML = buildBitGroupHTML(idx, state.bitGroups[idx]);
+}
+
+function toggleBit(idx, bit) {
+  state.bitGroups[idx] ^= (1 << bit);
+  state.dirtyBits.add(idx);
+  refreshBitGroup(idx);
+  updateDirtyCount();
+}
+
+function onBitHexEdit(input, idx) {
+  const v = parseInt(input.value, 16);
+  if (!isNaN(v) && v >= 0 && v <= 255) {
+    state.bitGroups[idx] = v;
+    state.dirtyBits.add(idx);
+    refreshBitGroup(idx);
+    updateDirtyCount();
+  }
+}
+
+// ── dirty count display ───────────────────────────────────────────────────────
+function updateDirtyCount() {
+  const n = state.dirty.size + state.dirtyBits.size;
+  const el = document.getElementById('dirty-count');
+  if (n > 0) {
+    el.textContent = `${n} unsaved change${n > 1 ? 's' : ''}`;
+    el.style.display = '';
+  } else {
+    el.style.display = 'none';
+  }
+}
+
+// ── collect current values from DOM inputs into state.params ──────────────────
+function collectParamValues() {
+  for (const p of state.params) {
+    const inp = document.getElementById(`inp_${p.index}`);
+    if (inp) {
+      const v = normalizeNum(inp.value);
+      if (isFinite(v)) p.value = v;
+    }
+  }
+}
+
+function buildPayload() {
+  collectParamValues();
+  return {
+    model_name: state.modelName,
+    params:     state.params,
+    bit_groups: state.bitGroups,
+  };
+}
+
+// ── API actions ───────────────────────────────────────────────────────────────
+async function readFromBms() {
+  if (state.dirty.size + state.dirtyBits.size > 0) {
+    if (!confirm('You have unsaved changes. Discard and reload from BMS?')) return;
+  }
+  setBusy(true);
+  log('Reading settings from BMS…');
+  try {
+    const data = await apiFetch('GET', '/settings.json');
+    loadData(data);
+    log(`Loaded ${data.params.length} params from BMS (model: ${data.model_name || '?'})`, 'ok');
+    setStatus(true, 'Read OK');
+  } catch (e) {
+    log(`Error reading from BMS: ${e.message}`, 'err');
+    setStatus(false, e.message);
+  }
+}
+
+function loadFromFile() {
+  if (state.dirty.size + state.dirtyBits.size > 0) {
+    if (!confirm('You have unsaved changes. Discard and load from file?')) return;
+  }
+  const input = document.createElement('input');
+  input.type   = 'file';
+  input.accept = '.xml,application/xml,text/xml';
+  input.onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setBusy(true);
+    log(`Importing ${file.name}…`);
+    try {
+      const xml  = await file.text();
+      const data = await apiPostXml('/settings/import', xml);
+      loadData(data);
+      log(`Loaded ${data.params.length} params from ${file.name} (model: ${data.model_name || '?'})`, 'ok');
+      setStatus(true, 'File loaded');
+    } catch (err) {
+      log(`Error importing file: ${err.message}`, 'err');
+      setStatus(false, err.message);
+    }
+  };
+  input.click();
+}
+
+function confirmSaveToBms() {
+  if (state.params.length === 0) { log('No data loaded — read from BMS or file first', 'warn'); return; }
+  collectParamValues();
+  const nDirty = state.dirty.size + state.dirtyBits.size;
+  const msg = nDirty > 0
+    ? `Write <strong>${state.params.length} parameters</strong> to BMS?<br><br>${nDirty} value${nDirty > 1 ? 's have' : ' has'} been changed.`
+    : `Write <strong>${state.params.length} parameters</strong> to BMS?<br><br>No changes detected — this will re-write current values.`;
+  showModal(msg, saveToBms);
+}
+
+async function saveToBms() {
+  setBusy(true);
+  log('Writing all settings to BMS…');
+  try {
+    const r = await apiFetch('PUT', '/settings.json', buildPayload());
+    state.dirty.clear();
+    state.dirtyBits.clear();
+    updateDirtyCount();
+    document.querySelectorAll('.val-input.dirty').forEach(el => el.classList.remove('dirty'));
+    document.querySelectorAll('.bit-hex.dirty').forEach(el => el.classList.remove('dirty'));
+    const detail = r.elapsed_ms !== undefined ? ` — ${r.elapsed_ms} ms` : '';
+    if (r.warning) {
+      log(`BMS write succeeded${detail} — warning: ${r.warning}`, 'warn');
+      setStatus(true, 'Write OK (warning)');
+    } else {
+      log(`BMS write OK${detail}`, 'ok');
+      setStatus(true, 'Write OK');
+    }
+  } catch (e) {
+    log(`BMS write failed: ${e.message}`, 'err');
+    setStatus(false, e.message);
+  }
+}
+
+function saveToFile() {
+  if (state.params.length === 0) { log('No data loaded — read from BMS or file first', 'warn'); return; }
+  collectParamValues();
+  const xml  = generateSettingsXml();
+  const blob = new Blob([xml], { type: 'application/xml' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = 'SETTINGS.xml';
+  a.click();
+  URL.revokeObjectURL(url);
+  log('SETTINGS.xml downloaded to your computer', 'ok');
+}
+
+// ── XML generation (client-side export) ──────────────────────────────────────
+function escXml(s) {
+  return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function generateSettingsXml() {
+  let x = '<?xml version="1.0" encoding="utf-8"?>\n<paraGroup>\n';
+  x += '  <filetype>Parameter</filetype>\n';
+  x += `  <modualName>${escXml(state.modelName)}</modualName>\n`;
+  for (const p of state.params) {
+    x += '  <parameter>\n';
+    x += `    <Name>${escXml(p.name)}</Name>\n`;
+    x += `    <Value>${fmtValue(p.value)}</Value>\n`;
+    x += `    <Unit>${escXml(p.unit)}</Unit>\n`;
+    x += '  </parameter>\n';
+  }
+  for (let i = 0; i < state.bitGroups.length; i++) {
+    const hex = (state.bitGroups[i] >>> 0).toString(16).toUpperCase().padStart(2, '0');
+    x += '  <param_bit_group>\n';
+    x += `    <Name>BitGroup${i}</Name>\n`;
+    x += `    <Value>${hex}</Value>\n`;
+    x += '  </param_bit_group>\n';
+  }
+  return x + '</paraGroup>';
+}
+
+async function saveSingleToBms(name) {
+  if (state.params.length === 0) { log('No data loaded', 'warn'); return; }
+  collectParamValues();
+  const p = state.params.find(x => x.name === name);
+  if (!p) return;
+  setBusy(true);
+  log(`Writing "${name}" = ${p.value} ${p.unit} to BMS…`);
+  try {
+    const r = await apiFetch('PATCH', '/settings.json', {
+      params:     { [name]: p.value },
+      bit_groups: {},
+    });
+    state.dirty.delete(name);
+    const inp = document.getElementById(`inp_${p.index}`);
+    if (inp) { inp.classList.remove('dirty'); inp.dataset.orig = p.value; }
+    updateDirtyCount();
+    const detail = r.elapsed_ms !== undefined ? ` — ${r.elapsed_ms} ms` : '';
+    if (r.warning) {
+      log(`"${name}" written${detail} — warning: ${r.warning}`, 'warn');
+    } else {
+      log(`"${name}" = ${p.value} ${p.unit} → BMS OK${detail}`, 'ok');
+    }
+    setStatus(true, 'Write OK');
+  } catch (e) {
+    log(`BMS write failed for "${name}": ${e.message}`, 'err');
+    setStatus(false, e.message);
+  }
+}
+
+// ── modal ──────────────────────────────────────────────────────────────────────
+let _modalCallback = null;
+
+function showModal(msg, onConfirm) {
+  document.getElementById('modal-msg').innerHTML = msg;
+  document.getElementById('modal').classList.add('show');
+  _modalCallback = onConfirm;
+}
+
+function modalConfirm() {
+  document.getElementById('modal').classList.remove('show');
+  if (_modalCallback) { _modalCallback(); _modalCallback = null; }
+}
+
+function modalCancel() {
+  document.getElementById('modal').classList.remove('show');
+  _modalCallback = null;
+}
+
+// close modal on backdrop click
+document.getElementById('modal').addEventListener('click', function(e) {
+  if (e.target === this) modalCancel();
+});
+
+// ── init ──────────────────────────────────────────────────────────────────────
+log('Settings page ready. Use "Read from BMS" or "Load from File" to begin.');
+fetchBitSchema();
+</script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!-- AGENT CONTEXT: BMS CONFIG READ/WRITE ENGINE -->
+<!-- Source files: SETTINGS.xml (values), 16S_V20_ADDR_EN.xml (schema), seplos-ascii-serial-rs485-protocol.md -->
+
+<xml_schemas>
+  <!-- SETTINGS.xml -->
+  <paraGroup root="true">
+    <filetype>Parameter</filetype>
+    <modualName>1101-SP118</modualName>
+    <parameter> ×87  <!-- Name + Value + Unit -->
+      <Name>...</Name><Value>float</Value><Unit>...</Unit>
+    </parameter>
+    <param_bit_group> ×8  <!-- BitGroup0..7, Value=FF/BF/... -->
+  </paraGroup>
+
+  <!-- 16S_V20_ADDR_EN.xml (core schema) -->
+  <protocolConfig root="true">
+    <int_para_Group>  <!-- MAIN MEMORY MAP: 90 entries -->
+      <int_para> ×90
+        <Name>exact match to SETTINGS</Name>
+        <ParaIndex>00..56 (hex)</ParaIndex>
+        <ByteNum>1|2</ByteNum>
+        <Scale>0.001|0.01|0.1|1</Scale>
+        <UnitName>V|A|℃|Ah|% ...</UnitName>
+      </int_para>
+    </int_para_Group>
+    <bit_para_Group> <!-- bit flags, start @ byte 58, 8 bytes -->
+    <adjust_para_Group> <!-- calibration only -->
+  </protocolConfig>
+</xml_schemas>
+
+<protocol_core>
+  <!-- Seplos MODBUS-ASCII RS485/RS232 -->
+  Frame: ~ VER ADR CID1 CID2 LENGTH INFO CHKSUM EOI
+  VER=3230 (V2.0), CID1=3436 (BMS), ADR=30..3F (00-15)
+
+  Key commands for config:
+  • 47H → Read remote adjustment (all or partial params)
+  • 49H → Write remote adjustment (single or bulk)
+  • INFO format for 47H/49H: ParaIndex (2 ASCII hex) + data bytes (scaled)
+
+  Data rules:
+  • All values transmitted as big-endian binary → then ASCII-hex encoded
+  • Scale: Value_in_BMS = round(SETTINGS_Value / Scale)
+  • Temperature: unsigned 0.1K (Kelvin offset)
+  • Signed fields (current): two's complement
+</protocol_core>
+
+<required_features_for_agent>
+  1. parse_16S_protocol(xml_str) → dict[Name → {ParaIndex, ByteNum, Scale, Unit}]
+  2. parse_SETTINGS(xml_str) → dict[Name → Value]
+  3. build_read_frame(adr: int, cid2='47') → full ASCII frame
+  4. build_write_frame(adr: int, para_index: str, value_scaled: bytes) → 49H frame
+  5. checksum_LCHKSUM + CHKSUM functions (exact Seplos algo)
+  6. safe_bulk_write(SETTINGS_dict, protocol_map) → validate ranges, send 49H per para or grouped
+  7. diff_SETTINGS_vs_BMS(current_readback) → compare after normalize
+</required_features_for_agent>
+
+<!-- NEXT STEP: implement RS485 serial driver + above functions -->
+<!-- Keep SETTINGS <-> int_para names 1:1 exact. Use ParaIndex as address key. -->

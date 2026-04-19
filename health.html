@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BMS Monitor</title>
+<style>
+/* ── reset & base ─────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* Prevent page-level scroll — everything fits in viewport */
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: #0f0f0f;
+  color: #c8c8c8;
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 13px;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* ── width container ──────────────────────────────────────────────────────── */
+#app {
+  width: 70%;          /* set from JS via DASHBOARD_WIDTH */
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── blink: outline glow fades out over --blink-dur ──────────────────────── */
+@keyframes val-changed-kf {
+  0%   { outline: 2px solid rgba(255, 210, 0, 0.95); outline-offset: -1px; }
+  60%  { outline: 2px solid rgba(255, 210, 0, 0.35); outline-offset: -1px; }
+  100% { outline: 2px solid rgba(255, 210, 0, 0);    outline-offset: -1px; }
+}
+.val-changed {
+  animation: val-changed-kf var(--blink-dur, 2s) ease-out forwards;
+}
+
+/* ── dashboard grid ───────────────────────────────────────────────────────── */
+.dashboard {
+  display: grid;
+  grid-template-columns: 310px 1fr 280px;
+  gap: 10px;
+  padding: 10px 0;
+  flex: 1;
+  min-height: 0;       /* allow grid to shrink inside flex parent */
+}
+
+/* ── panel ────────────────────────────────────────────────────────────────── */
+.panel {
+  background: #141414;
+  border: 1px solid #242424;
+  border-radius: 6px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;    /* panels don't scroll; only designated areas do */
+  min-height: 0;
+}
+.panel-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: #484848;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #1e1e1e;
+  flex-shrink: 0;
+}
+.section-head {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .10em;
+  color: #404040;
+  flex-shrink: 0;
+}
+
+/* ── scrollbar style (used by .alerts-area and .eq-area) ─────────────────── */
+.scrollable::-webkit-scrollbar            { width: 4px; }
+.scrollable::-webkit-scrollbar-track     { background: transparent; }
+.scrollable::-webkit-scrollbar-thumb     { background: #2a2a2a; border-radius: 2px; }
+.scrollable                              { scrollbar-width: thin; scrollbar-color: #2a2a2a transparent; }
+
+/* ══════════════════════════════════════════════════════════════════════════ */
+/* LEFT COLUMN                                                                */
+/* ══════════════════════════════════════════════════════════════════════════ */
+
+.minmax-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.minmax-block {
+  background: #0c0c0c;
+  border: 1px solid #1e1e1e;
+  border-radius: 4px;
+  padding: 7px 10px;
+  text-align: center;
+}
+.minmax-label { font-size: 10px; color: #484848; text-transform: uppercase; letter-spacing: .08em; }
+.minmax-cell  { font-size: 11px; color: #686868; margin: 1px 0; }
+.minmax-val   { font-size: 19px; font-weight: bold; }
+.minmax-val.max-v { color: #cc4444; }
+.minmax-val.min-v { color: #44aacc; }
+
+.vdiff {
+  font-size: 12px; color: #686868; text-align: center;
+  padding: 3px 0;
+  border-top: 1px solid #1a1a1a; border-bottom: 1px solid #1a1a1a;
+  flex-shrink: 0;
+}
+
+/* Cell grid — dense, NOT flex-grown — stays at natural size */
+.cell-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  flex-shrink: 0;      /* do NOT stretch to fill remaining panel height */
+  overflow: hidden;
+}
+.cell-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 7px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  transition: background .2s, color .2s;
+}
+.cell-num { font-size: 11px; opacity: .5; min-width: 18px; }
+.cell-v   { font-size: 13px; font-weight: bold; flex: 1; text-align: right; padding-right: 2px; }
+.cell-sig { font-size: 10px; opacity: .45; min-width: 16px; text-align: right; }
+.cell-sig.s1 { color: #ddaa00; opacity: 1; }
+.cell-sig.s2 { color: #cc4444; opacity: 1; }
+
+/* ══════════════════════════════════════════════════════════════════════════ */
+/* CENTER COLUMN                                                              */
+/* ══════════════════════════════════════════════════════════════════════════ */
+
+.center-top {
+  display: flex; align-items: center; gap: 20px; flex-shrink: 0;
+}
+#soc-gauge { flex-shrink: 0; display: block; }
+.pack-readings { display: flex; flex-direction: column; gap: 8px; }
+.reading-label { font-size: 10px; color: #484848; text-transform: uppercase; letter-spacing: .10em; }
+.reading-value { font-size: 29px; font-weight: bold; line-height: 1; }
+#current-val.pos  { color: #44cc44; }
+#current-val.neg  { color: #ff8800; }
+#current-val.zero { color: #686868; }
+
+.mode-row { font-size: 12px; color: #686868; flex-shrink: 0; }
+.mode-text { font-weight: bold; text-transform: uppercase; letter-spacing: .06em; }
+.mode-text.charging    { color: #44cc44; }
+.mode-text.discharging { color: #ff8800; }
+.mode-text.standby     { color: #4499ff; }
+.mode-text.balancing   { color: #cc66ff; }
+
+/* System status switches */
+.switches { display: flex; flex-wrap: wrap; gap: 5px; flex-shrink: 0; }
+.sw-indicator {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 11px; border-radius: 4px;
+  font-size: 11px; letter-spacing: .05em;
+  border: 1px solid #1e1e1e; background: #0c0c0c; color: #383838;
+}
+.sw-indicator .sw-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #252525; flex-shrink: 0;
+}
+.sw-indicator.sw-on  { background: #091809; border-color: #1a3a1a; color: #a8d8a8; }
+.sw-indicator.sw-on  .sw-dot { background: #44cc44; box-shadow: 0 0 5px #44cc4455; }
+.sw-indicator.sw-null { opacity: .3; }
+
+/* Flags / alerts area — SCROLLABLE, true flags float to top via CSS order */
+.alerts-area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+/* Active flags → top (order 0) */
+.flag-active {
+  order: 0;
+  padding: 5px 10px;
+  background: #1e0808; border-left: 3px solid #cc3333;
+  border-radius: 0 3px 3px 0; color: #ff8888; font-size: 12px;
+  flex-shrink: 0;
+}
+/* Inactive flags → bottom (order 1), very muted */
+.flag-inactive {
+  order: 1;
+  padding: 4px 10px;
+  background: #111; border-left: 3px solid #1c1c1c;
+  border-radius: 0 3px 3px 0; color: #2c2c2c; font-size: 11px;
+  flex-shrink: 0;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════ */
+/* RIGHT COLUMN                                                               */
+/* ══════════════════════════════════════════════════════════════════════════ */
+
+.info-table { width: 100%; border-collapse: collapse; flex-shrink: 0; }
+.info-table td {
+  padding: 4px 2px; border-bottom: 1px solid #1a1a1a; vertical-align: middle;
+}
+.info-table tr:last-child td { border-bottom: none; }
+.info-table .lbl  { color: #585858; font-size: 12px; }
+.info-table .val  { text-align: right; font-weight: bold; font-size: 13px; color: #c8c8c8; white-space: nowrap; }
+.info-table .unit { color: #484848; font-size: 11px; padding-left: 4px; }
+.temp-row-ok   .val { color: #44cc88; }
+.temp-row-warn .val { color: #ddaa00; }
+.temp-row-hot  .val { color: #cc4444; }
+
+/* Equalization flags in right column — SCROLLABLE */
+.eq-area {
+  flex: 1;
+  min-height: 30px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+/* Reuse same visual style as center flags */
+.eq-active   { padding: 5px 10px; background: #1e0808; border-left: 3px solid #cc3333; border-radius: 0 3px 3px 0; color: #ff8888; font-size: 12px; flex-shrink: 0; }
+.eq-inactive { padding: 4px 10px; background: #111; border-left: 3px solid #1c1c1c; border-radius: 0 3px 3px 0; color: #2c2c2c; font-size: 11px; flex-shrink: 0; }
+
+/* ── RESPONSIVE: tablet / mobile landscape (≤ 1024px) ───────────────────── */
+/* Remove fixed pixel column widths — use equal fractions instead           */
+@media (max-width: 1024px) {
+  #app { width: 100% !important; padding: 0 6px; }
+  .dashboard { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* ── RESPONSIVE: mobile portrait (≤ 600px) ───────────────────────────────── */
+/* Single column, allow page scroll, cap scrollable sub-areas               */
+@media (max-width: 600px) {
+  html, body    { overflow-y: auto; }
+  #app          { width: 100% !important; height: auto; overflow: visible; }
+  .dashboard    { grid-template-columns: 1fr; height: auto; overflow: visible; flex: none; }
+  .panel        { overflow: visible; }
+  .alerts-area,
+  .eq-area      { max-height: 180px; }
+  .center-top   { flex-wrap: wrap; gap: 10px; }
+  .reading-value { font-size: 22px; }
+}
+
+/* ── footer ──────────────────────────────────────────────────────────────── */
+footer {
+  display: flex; align-items: center; gap: 20px;
+  padding: 5px 0; border-top: 1px solid #1a1a1a;
+  font-size: 11px; color: #3a3a3a;
+  flex-shrink: 0; width: 100%;
+}
+#conn-dot { font-size: 14px; transition: color .3s; }
+</style>
+</head>
+<body>
+<div id="app">
+
+<div class="dashboard">
+
+  <!-- ── LEFT: cell voltages ────────────────────────────────────────────── -->
+  <div class="panel">
+    <div class="panel-title">Cell Voltage</div>
+
+    <div class="minmax-row">
+      <div class="minmax-block">
+        <div class="minmax-label">Max</div>
+        <div class="minmax-cell" id="max-cell">—</div>
+        <div class="minmax-val max-v" id="max-val">—</div>
+      </div>
+      <div class="minmax-block">
+        <div class="minmax-label">Min</div>
+        <div class="minmax-cell" id="min-cell">—</div>
+        <div class="minmax-val min-v" id="min-val">—</div>
+      </div>
+    </div>
+
+    <div class="vdiff">Difference: <span id="vdiff-val">—</span></div>
+
+    <div class="cell-grid" id="cell-grid"></div>
+  </div>
+
+  <!-- ── CENTER: system ─────────────────────────────────────────────────── -->
+  <div class="panel">
+    <div class="panel-title">System</div>
+
+    <div class="center-top">
+      <canvas id="soc-gauge" width="200" height="118"></canvas>
+      <div class="pack-readings">
+        <div>
+          <div class="reading-label">Voltage</div>
+          <div class="reading-value" id="pack-v-val">— V</div>
+        </div>
+        <div>
+          <div class="reading-label">Current</div>
+          <div class="reading-value" id="current-val">— A</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mode-row">Mode: <span class="mode-text" id="mode-val">—</span></div>
+
+    <div class="section-head">System Status</div>
+    <div class="switches" id="switches"></div>
+
+    <div class="section-head">Warn &amp; Protect</div>
+    <!-- active flags float to top via CSS order; area scrolls -->
+    <div class="alerts-area scrollable" id="alerts-area"></div>
+  </div>
+
+  <!-- ── RIGHT: battery + temps + equalization ──────────────────────────── -->
+  <div class="panel">
+    <div class="panel-title">Battery</div>
+
+    <table class="info-table">
+      <tr><td class="lbl">Remaining capacity</td><td class="val" id="r-residual">—</td><td class="unit">Ah</td></tr>
+      <tr><td class="lbl">Total capacity</td>    <td class="val" id="r-total">—</td>   <td class="unit">Ah</td></tr>
+      <tr><td class="lbl">SOC</td>               <td class="val" id="r-soc">—</td>     <td class="unit">%</td></tr>
+      <tr><td class="lbl">Rated capacity</td>    <td class="val" id="r-rated">—</td>   <td class="unit">Ah</td></tr>
+      <tr><td class="lbl">Battery cycles</td>    <td class="val" id="r-cycles">—</td>  <td class="unit">×</td></tr>
+      <tr><td class="lbl">SOH</td>               <td class="val" id="r-soh">—</td>     <td class="unit">%</td></tr>
+      <tr><td class="lbl">Bus voltage</td>       <td class="val" id="r-bus">—</td>     <td class="unit">V</td></tr>
+    </table>
+
+    <div class="section-head">Temperature</div>
+    <table class="info-table" id="temp-table"></table>
+
+    <div class="section-head">Equalization</div>
+    <div class="eq-area scrollable" id="eq-area"></div>
+  </div>
+
+</div><!-- /dashboard -->
+
+<footer>
+  <span id="conn-dot">●</span>
+  <span id="last-update">—</span>
+  <span style="margin-left:auto" id="poll-ms">— ms RS485</span>
+</footer>
+
+<div style="text-align:right; padding: 4px 0; flex-shrink:0;">
+  <a href="/settings.html"
+     style="font-size:10px; color:#303030; text-decoration:none; letter-spacing:.08em; text-transform:uppercase;"
+     onmouseover="this.style.color='#606060'" onmouseout="this.style.color='#303030'">
+    Settings →
+  </a>
+</div>
+
+</div><!-- /#app -->
+
+<script>
+// ════════════════════════════════════════════════════════════════════════════
+// CONFIGURATION
+// ════════════════════════════════════════════════════════════════════════════
+
+// Fraction of viewport used horizontally, centered (e.g. '70%', '90%', '100%')
+const DASHBOARD_WIDTH = '70%';
+
+// Changed-value glow duration in ms. Set to 0 to disable.
+const BLINK_DURATION_MS = 2000;
+
+// Cell voltage colour thresholds — descending by min voltage (V). First match wins.
+const CELL_THRESHOLDS = [
+  { min: 3.60, fg: '#ff5555', bg: '#250808' },  // over-voltage  → red
+  { min: 3.50, fg: '#ddaa00', bg: '#221900' },  // high          → yellow
+  { min: 3.10, fg: '#44cc44', bg: '#081808' },  // nominal       → green
+  { min: 2.90, fg: '#ddaa00', bg: '#221900' },  // low           → yellow
+  { min: 0,    fg: '#ff5555', bg: '#250808' },  // under-voltage → red
+];
+
+// Temperature thresholds (°C)
+const TEMP_WARN = 40;
+const TEMP_HOT  = 50;
+
+// Temperature sensor labels — index matches temps_c[] from /bms_metrics.json
+const TEMP_LABELS = [
+  'Battery temp 1',
+  'Battery temp 2',
+  'Battery temp 3',
+  'Battery temp 4',
+  'Ambient temp',
+  'Power temp',
+];
+
+// System status toggle indicators in the center panel.
+// keywords are matched case-insensitively against flag names from /bms_signal.json.
+const SYSTEM_STATUS_FLAGS = [
+  { label: 'Discharge',     keywords: ['discharge switch', 'discharge mos', 'dischg'] },
+  { label: 'Charge',        keywords: ['charge switch', 'charge mos', 'chg switch'] },
+  { label: 'Current Limit', keywords: ['current limit'] },
+  { label: 'Temp Control',  keywords: ['temp control', 'heating switch', 'heater'] },
+];
+
+// Flags whose names start with this prefix (case-insensitive) are routed to
+// the Equalization section in the right column instead of Warn & Protect.
+const EQUALIZATION_PREFIX = 'equalization';
+
+// Dashboard poll interval in ms
+const REFRESH_MS = 1000;
+
+// ════════════════════════════════════════════════════════════════════════════
+// END CONFIGURATION
+// ════════════════════════════════════════════════════════════════════════════
+
+
+// ── Apply config ──────────────────────────────────────────────────────────
+document.getElementById('app').style.width = DASHBOARD_WIDTH;
+document.documentElement.style.setProperty(
+  '--blink-dur', (BLINK_DURATION_MS / 1000).toFixed(1) + 's'
+);
+
+
+// ── BLINK HELPERS ─────────────────────────────────────────────────────────
+
+function flashEl(el) {
+  if (!el || BLINK_DURATION_MS <= 0) return;
+  el.classList.remove('val-changed');
+  void el.offsetWidth;
+  el.classList.add('val-changed');
+}
+
+// Store previous value as data attr; flash if changed. Returns true if changed.
+function didChange(el, newVal) {
+  if (!el) return false;
+  const prev = el.dataset.prev;
+  el.dataset.prev = newVal;
+  return prev !== undefined && prev !== newVal;
+}
+
+// Update textContent and flash if the value changed
+function setText(id, text) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (didChange(el, text)) flashEl(el);
+  el.textContent = text;
+}
+
+// Flash a container (e.g. .cell-item) keyed on a value string
+function flashContainer(el, key) {
+  if (!el) return;
+  if (didChange(el, key)) flashEl(el);
+}
+
+
+// ── SOC SPEEDOMETER ───────────────────────────────────────────────────────
+function drawGauge(canvas, soc) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const cx = W / 2, cy = H * 0.88;
+  const r = Math.min(W * 0.42, H * 0.82);
+  const lw = 12;
+
+  // Background arc
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, Math.PI, 0, false);
+  ctx.strokeStyle = '#202020'; ctx.lineWidth = lw; ctx.lineCap = 'butt';
+  ctx.stroke();
+
+  // Colour zones (background depth)
+  [
+    { from: 0,  to: 20,  c: '#661111' },
+    { from: 20, to: 40,  c: '#885500' },
+    { from: 40, to: 70,  c: '#227722' },
+    { from: 70, to: 100, c: '#228822' },
+  ].forEach(z => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r,
+      Math.PI + (z.from / 100) * Math.PI,
+      Math.PI + (z.to   / 100) * Math.PI, false);
+    ctx.strokeStyle = z.c; ctx.lineWidth = lw; ctx.lineCap = 'butt';
+    ctx.stroke();
+  });
+
+  // Bright overlay to current SOC value
+  if (soc > 0) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, Math.PI,
+      Math.PI + (Math.min(soc, 100) / 100) * Math.PI, false);
+    ctx.strokeStyle = soc > 40 ? '#44dd44' : soc > 20 ? '#ddaa00' : '#dd3333';
+    ctx.lineWidth = lw - 4; ctx.lineCap = 'butt';
+    ctx.stroke();
+  }
+
+  // Tick marks at 25 / 50 / 75 %
+  [25, 50, 75].forEach(pct => {
+    const a = Math.PI + (pct / 100) * Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(cx + (r - lw + 1) * Math.cos(a), cy + (r - lw + 1) * Math.sin(a));
+    ctx.lineTo(cx + (r + 2)       * Math.cos(a), cy + (r + 2)       * Math.sin(a));
+    ctx.strokeStyle = '#0f0f0f'; ctx.lineWidth = 2; ctx.stroke();
+  });
+
+  // Needle
+  const na = Math.PI + (Math.min(soc, 100) / 100) * Math.PI;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + (r - 5) * Math.cos(na), cy + (r - 5) * Math.sin(na));
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, 4, 0, 2 * Math.PI);
+  ctx.fillStyle = '#fff'; ctx.fill();
+
+  // Text
+  ctx.fillStyle = '#e0e0e0';
+  ctx.font = `bold ${Math.round(r * 0.28)}px 'Courier New', monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText(`${soc.toFixed(1)}%`, cx, cy - Math.round(r * 0.06));
+  ctx.fillStyle = '#444';
+  ctx.font = `${Math.round(r * 0.15)}px sans-serif`;
+  ctx.fillText('soc', cx, cy - Math.round(r * 0.36));
+  ctx.fillStyle = '#333';
+  ctx.font = `${Math.round(r * 0.14)}px monospace`;
+  ctx.textAlign = 'left';  ctx.fillText('0',   cx - r - lw + 2, cy + 12);
+  ctx.textAlign = 'right'; ctx.fillText('100', cx + r + lw - 2, cy + 12);
+}
+
+
+// ── MISC HELPERS ──────────────────────────────────────────────────────────
+function cellColor(mv) {
+  const v = mv / 1000;
+  for (const t of CELL_THRESHOLDS) if (v >= t.min) return t;
+  return CELL_THRESHOLDS[CELL_THRESHOLDS.length - 1];
+}
+function pad2(n) { return String(n).padStart(2, '0'); }
+function findFlag(flags, keywords) {
+  for (const [name, val] of Object.entries(flags))
+    if (keywords.some(kw => name.toLowerCase().includes(kw.toLowerCase())))
+      return { name, value: val };
+  return null;
+}
+function tempRowClass(t) {
+  return t >= TEMP_HOT ? 'temp-row-hot' : t >= TEMP_WARN ? 'temp-row-warn' : 'temp-row-ok';
+}
+function isEqFlag(name) {
+  return name.toLowerCase().startsWith(EQUALIZATION_PREFIX);
+}
+
+
+// ── BUILD STATIC DOM ──────────────────────────────────────────────────────
+
+// 16 cell items
+(function() {
+  const g = document.getElementById('cell-grid');
+  for (let i = 1; i <= 16; i++) {
+    const el = document.createElement('div');
+    el.className = 'cell-item'; el.id = `cell-${i}`;
+    el.innerHTML =
+      `<span class="cell-num">${pad2(i)}</span>` +
+      `<span class="cell-v"   id="cv-${i}">—</span>` +
+      `<span class="cell-sig" id="cs-${i}"></span>`;
+    g.appendChild(el);
+  }
+})();
+
+// System status switches
+(function() {
+  const c = document.getElementById('switches');
+  SYSTEM_STATUS_FLAGS.forEach((sf, i) => {
+    const el = document.createElement('div');
+    el.className = 'sw-indicator sw-null'; el.id = `sw-${i}`;
+    el.innerHTML = `<span class="sw-dot"></span><span>${sf.label}</span>`;
+    c.appendChild(el);
+  });
+})();
+
+// Temperature table rows
+(function() {
+  const tbl = document.getElementById('temp-table');
+  TEMP_LABELS.forEach((lbl, i) => {
+    const tr = document.createElement('tr');
+    tr.id = `tr-${i}`; tr.className = 'temp-row-ok';
+    tr.innerHTML =
+      `<td class="lbl">${lbl}</td>` +
+      `<td class="val" id="tv-${i}">—</td>` +
+      `<td class="unit">°C</td>`;
+    tbl.appendChild(tr);
+  });
+})();
+
+// Flag rows (center Warn & Protect + right Equalization)
+// Built once on first signal data; two separate maps.
+let flagEls   = {};   // name → div  (center, non-eq flags)
+let eqFlagEls = {};   // name → div  (right column, eq flags)
+let flagsReady = false;
+
+function initFlagDom(flags) {
+  const area   = document.getElementById('alerts-area');
+  const eqArea = document.getElementById('eq-area');
+  area.innerHTML = ''; eqArea.innerHTML = '';
+  flagEls = {}; eqFlagEls = {};
+
+  // Center flags: XML order (active will float to top via CSS order)
+  // Equalization flags: alphabetical order, fixed regardless of state
+  const allNames  = Object.keys(flags);
+  const eqNum     = name => { const m = name.match(/(\d+)$/); return m ? parseInt(m[1], 10) : 0; };
+  const eqNames   = allNames.filter(isEqFlag).sort((a, b) => eqNum(a) - eqNum(b));
+  const mainNames = allNames.filter(n => !isEqFlag(n));
+
+  mainNames.forEach(name => {
+    const div = document.createElement('div');
+    div.dataset.flagName = name;
+    area.appendChild(div);
+    flagEls[name] = div;
+  });
+  eqNames.forEach(name => {
+    const div = document.createElement('div');
+    div.dataset.flagName = name;
+    eqArea.appendChild(div);
+    eqFlagEls[name] = div;
+  });
+  flagsReady = true;
+}
+
+// Update one flag element: class, text, blink
+function updateFlagEl(el, name, val, activeClass, inactiveClass) {
+  const stateStr = String(val);
+  const changed  = el.dataset.prev !== undefined && el.dataset.prev !== stateStr;
+  el.dataset.prev = stateStr;
+  // CSS order is handled by the class: active=order 0, inactive=order 1
+  el.className = val ? activeClass : inactiveClass;
+  el.textContent = val ? ('⚠ ' + name) : name;
+  if (changed) flashEl(el);
+}
+
+
+// ── UPDATE UI ─────────────────────────────────────────────────────────────
+function updateUI(meter, signal) {
+
+  drawGauge(document.getElementById('soc-gauge'), meter.soc_percent);
+
+  setText('pack-v-val', meter.total_voltage_v.toFixed(2) + ' V');
+
+  const curr = meter.current_a;
+  const currEl = document.getElementById('current-val');
+  const currText = (curr >= 0 ? '+' : '') + curr.toFixed(2) + ' A';
+  if (didChange(currEl, currText)) flashEl(currEl);
+  currEl.textContent = currText;
+  currEl.className = 'reading-value ' +
+    (curr > 0.05 ? 'pos' : curr < -0.05 ? 'neg' : 'zero');
+
+  const modeStr = (signal.mode || '').trim();
+  const modeEl  = document.getElementById('mode-val');
+  if (didChange(modeEl, modeStr)) flashEl(modeEl);
+  modeEl.textContent = modeStr || '—';
+  const mk = modeStr.toLowerCase();
+  modeEl.className = 'mode-text ' +
+    (mk.includes('charg') && !mk.includes('dis') ? 'charging'    :
+     mk.includes('discharg')                     ? 'discharging' :
+     mk.includes('standby') || mk.includes('idle') ? 'standby'   :
+     mk.includes('balanc')                       ? 'balancing'   : '');
+
+  // ── Cell voltages ──────────────────────────────────────────────────────
+  const cells    = meter.cells_mv || [];
+  const sigCells = signal.cells   || [];
+  let maxMv = -Infinity, minMv = Infinity, maxIdx = 0, minIdx = 0;
+  cells.forEach((mv, i) => {
+    if (mv > maxMv) { maxMv = mv; maxIdx = i; }
+    if (mv < minMv) { minMv = mv; minIdx = i; }
+  });
+  setText('max-val',  (maxMv / 1000).toFixed(3));
+  setText('max-cell', `Cell ${pad2(maxIdx + 1)}`);
+  setText('min-val',  (minMv / 1000).toFixed(3));
+  setText('min-cell', `Cell ${pad2(minIdx + 1)}`);
+
+  const deltaMv  = maxMv - minMv;
+  const deltaStr = (deltaMv / 1000).toFixed(3) + ' V (' + deltaMv + ' mV)';
+  const deltaEl  = document.getElementById('vdiff-val');
+  if (didChange(deltaEl, deltaStr)) flashEl(deltaEl);
+  deltaEl.textContent = deltaStr;
+  deltaEl.style.color = deltaMv > 100 ? '#cc4444' : deltaMv > 50 ? '#ddaa00' : '#44cc44';
+
+  cells.forEach((mv, i) => {
+    const col     = cellColor(mv);
+    const itemEl  = document.getElementById(`cell-${i + 1}`);
+    const voltStr = (mv / 1000).toFixed(3);
+    flashContainer(itemEl, voltStr);
+    itemEl.style.background = col.bg;
+    itemEl.style.color       = col.fg;
+    itemEl.style.borderColor = col.bg;
+    document.getElementById(`cv-${i + 1}`).textContent = voltStr;
+    const sig   = sigCells[i];
+    const sigEl = document.getElementById(`cs-${i + 1}`);
+    if (sig !== undefined) {
+      sigEl.textContent = '(' + sig + ')';
+      sigEl.className   = 'cell-sig' + (sig === 1 ? ' s1' : sig === 2 ? ' s2' : '');
+    } else { sigEl.textContent = ''; }
+  });
+
+  // ── System status switches ─────────────────────────────────────────────
+  const flags = signal.flags || {};
+  SYSTEM_STATUS_FLAGS.forEach((sf, i) => {
+    const found = findFlag(flags, sf.keywords);
+    const swEl  = document.getElementById(`sw-${i}`);
+    if (!swEl) return;
+    if (found === null) {
+      swEl.className = 'sw-indicator sw-null';
+    } else {
+      const key = found.value ? 'on' : 'off';
+      if (didChange(swEl, key)) flashEl(swEl);
+      swEl.className = 'sw-indicator sw-' + key;
+    }
+  });
+
+  // ── Flags (center + equalization) ─────────────────────────────────────
+  if (Object.keys(flags).length > 0) {
+    if (!flagsReady) initFlagDom(flags);
+
+    Object.entries(flags).forEach(([name, val]) => {
+      if (isEqFlag(name)) {
+        const el = eqFlagEls[name];
+        if (el) updateFlagEl(el, name, val, 'eq-active', 'eq-inactive');
+      } else {
+        const el = flagEls[name];
+        if (el) updateFlagEl(el, name, val, 'flag-active', 'flag-inactive');
+      }
+    });
+  }
+
+  // ── Battery info ───────────────────────────────────────────────────────
+  setText('r-residual', meter.residual_capacity_ah.toFixed(2));
+  setText('r-total',    meter.battery_capacity_ah.toFixed(2));
+  setText('r-soc',      meter.soc_percent.toFixed(1));
+  setText('r-rated',    meter.rated_capacity_ah.toFixed(2));
+  setText('r-cycles',   String(meter.cycle_count));
+  setText('r-soh',      meter.soh_percent.toFixed(1));
+  setText('r-bus',      meter.port_voltage_v.toFixed(2));
+
+  // ── Temperatures ──────────────────────────────────────────────────────
+  (meter.temps_c || []).forEach((t, i) => {
+    const tStr  = t.toFixed(1);
+    const valEl = document.getElementById(`tv-${i}`);
+    const rowEl = document.getElementById(`tr-${i}`);
+    if (!valEl || !rowEl) return;
+    setText(`tv-${i}`, tStr);
+    rowEl.className = tempRowClass(t);
+  });
+
+  // ── Footer ─────────────────────────────────────────────────────────────
+  document.getElementById('conn-dot').style.color = '#44cc44';
+  document.getElementById('poll-ms').textContent  =
+    Math.round(meter.rs485_poll_seconds * 1000) + ' ms RS485';
+  document.getElementById('last-update').textContent =
+    'Updated ' + new Date().toLocaleTimeString();
+}
+
+
+function showDisconnected(reason) {
+  document.getElementById('conn-dot').style.color = '#cc3333';
+  document.getElementById('last-update').textContent = reason || 'Disconnected';
+  drawGauge(document.getElementById('soc-gauge'), 0);
+}
+
+
+// ── FETCH LOOP ────────────────────────────────────────────────────────────
+async function tick() {
+  try {
+    const [mRes, sRes] = await Promise.all([
+      fetch('/bms_metrics.json'),
+      fetch('/bms_signal.json'),
+    ]);
+    const meter  = mRes.ok ? await mRes.json() : null;
+    const signal = sRes.ok ? await sRes.json()
+                           : { cells: [], temps: [], flags: {}, mode: '' };
+    if (!meter || !meter.connected) {
+      showDisconnected(meter?.error || 'BMS not connected');
+      return;
+    }
+    updateUI(meter, signal);
+  } catch (e) {
+    showDisconnected('fetch error: ' + e.message);
+  }
+}
+
+drawGauge(document.getElementById('soc-gauge'), 0);
+tick();
+setInterval(tick, REFRESH_MS);
+</script>
+</body>
+</html>
